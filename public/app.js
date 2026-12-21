@@ -11,7 +11,7 @@ async function go(p,l=''){clearInterval(timer);stop();page=p;L=l;D=await api('st
 actions.innerHTML=M?btn(page==='board'?'Dashboard':'Scoreboard',page==='board'?"go('home')":"go('board')",'plain')+btn('Log out','logout()'):btn(icon('log-in')+'Log in','login()')
 if(!M||p==='board'){page='board';board()}else dashboard();icons()}
 const initials=n=>esc(n.split(/\s+/).slice(0,2).map(x=>x[0]).join('').toUpperCase())
-function ranking(l){let arr=D.people.map(x=>({...x,total:D.scores.filter(s=>s.user===x.id&&(l?l===s.level:D.levels.some(y=>y.id===s.level&&y.mode!=='MCQ'))&&s.public!=null).reduce((a,s)=>a+s.public,0)})).sort((a,b)=>b.total-a.total);return arr.map(x=>({...x,rank:arr.findIndex(y=>y.total===x.total)+1}))}
+function ranking(l){let arr=D.people.map(x=>({...x,total:D.scores.filter(s=>s.user===x.id&&(l?l===s.level:D.levels.some(y=>y.id===s.level))&&s.public!=null).reduce((a,s)=>a+s.public,0)})).sort((a,b)=>b.total-a.total);return arr.map(x=>({...x,rank:arr.findIndex(y=>y.total===x.total)+1}))}
 let quizRoundId=''
 function currentRound(){return (D.quizRounds||[]).find(r=>r.id===quizRoundId)}
 function roundPoints(){return currentRound()?.points||D.liveQuiz||{}}
@@ -25,23 +25,31 @@ function addQuizRound(){
    await go('board')
  })
 }
+function quizRanking(overall){
+ const rounds=overall?[{candidates:D.quizCandidates,points:D.liveQuiz},...(D.quizRounds||[])]
+   :[currentRound()||{candidates:D.quizCandidates,points:D.liveQuiz}]
+ const totals=new Map()
+ for(const round of rounds){
+   for(const uid of round.candidates){
+     const cents=Math.round((round.points?.[uid]??0)*100)
+     totals.set(uid,(totals.get(uid)??0)+cents)
+   }
+ }
+ const rows=D.people.filter(p=>totals.has(p.id)).map(p=>({...p,total:totals.get(p.id)/100}))
+ rows.sort((a,b)=>b.total-a.total)
+ return rows.map(x=>({...x,rank:rows.findIndex(y=>y.total===x.total)+1}))
+}
 function board(){
-let quizMode=location.hash==='#quiz',demo=!D.people.length,levels=demo?[1,2,3].map(id=>({id:String(id),name:'Level '+id})):D.levels
-if(quizMode){levels=[{id:'live',name:'Live quiz'},...levels.filter(x=>demo||x.mode==='MCQ')];if(!levels.some(x=>x.id===filter))filter='live'}
+let quizMode=location.hash==='#quiz',demo=!quizMode&&!D.people.length,levels=demo?[1,2,3].map(id=>({id:String(id),name:'Level '+id})):D.levels
+if(quizMode){levels=[{id:'quiz-total',name:'Quiz overall'},{id:'live',name:'Rounds'}];if(!levels.some(x=>x.id===filter))filter='quiz-total'}
 else{levels=levels.filter(x=>x.mode!=='MCQ');if(!levels.some(x=>x.id===filter))filter=''}
 let rows=demo?['Muhammed Rihan','Adnan Faris','Fathima Zahra','Amal Nizar','Hiba Mariyam','Shamil Ali','Nihal Ahmed','Aysha Noor'].map((name,i)=>({name,rank:i+1,total:[285,270,258,246,238,225,212,204][i]})):ranking(filter)
 if(demo&&filter&&filter!=='live')rows=rows.map((x,i)=>({...x,name:rows[(i+ +filter)%8].name,total:Math.floor(x.total/3)}))
-if(quizMode&&!levels.length)rows=D.people.map(x=>({...x,total:0}))
-rows.forEach((x,i)=>{x.code??=String.fromCharCode(65+i);if(quizMode){let s=score(x.id,filter);x.parts=demo?[1,2,3].map(n=>({n,points:Math.floor(x.total/3)+(n===1?x.total%3:0)})):s?.breakdown||[];x.pending=!demo&&s?.public==null}})
-if(quizMode&&!demo){
- if(filter==='live')for(let x of rows){x.total=roundPoints()[x.id]??0;x.pending=false}
- rows.sort((a,b)=>Number(a.pending)-Number(b.pending)||b.total-a.total)
- rows.forEach(x=>x.rank=rows.findIndex(y=>y.total===x.total)+1)
-}
-if(quizMode){rows=rows.filter(x=>((filter==='live'&&currentRound()?.candidates)||D.quizCandidates).includes(x.id));rows.forEach(x=>x.rank=rows.findIndex(y=>y.total===x.total&&y.pending===x.pending)+1)}
+if(quizMode)rows=quizRanking(filter==='quiz-total')
+rows.forEach((x,i)=>{x.code??=String.fromCharCode(65+i)})
 let podium=rows.filter(x=>!x.pending).length>=3&&(demo||rows[0].total>0)?`<div class="pod">${[2,1,3].map(i=>{let x=rows[i-1];return `<div class="place p${i}"><div class="face">${i===1?icon('crown'):''}${quizMode?esc(x.code):initials(x.name)}</div>${quizMode?'Code '+esc(x.code):esc(x.name)}<small><b>${x.total}</b> pts</small><div class="step">${x.rank}</div></div>`}).join('')}</div>`:'<div style="height:100px"></div>'
 root.innerHTML=`<div class="hero">${Array.from({length:32},(_,i)=>`<span class="spark" style="left:${i%2?76+i*7%23:i*7%23}%;top:${8+i*37%76}%;color:${['#ffda64','#ff78aa','#9dafff'][i%3]};transform:rotate(${i*47}deg);font-size:${14+i%5*4}px">${i%4?'╸':'✦'}</span>`).join('')}<span class="tag"><em>★</em> &nbsp; Mr. Talent · Season 3 &nbsp; <em>★</em></span><h1>${quizMode?'Quiz':'Live'} <em>Scoreboard</em></h1><div class='switch'><a href='#overall' class='${quizMode?'':'active'}'>Overall</a><a href='#quiz' class='${quizMode?'active':''}'>Quiz scores</a></div>${podium}</div><main class="board"><section><div class="bar"><h2>${icon('list-ordered')}Rankings &nbsp;<small class="green">● ${demo?'Sample data':'Live'}</small></h2><input id="search" type="search" placeholder="Search name or code…" value="${esc(query)}"></div>${quizMode&&A?btn('Choose quiz candidates','chooseCandidates()','light'):''}<div class="tabs">${(quizMode?levels:[{id:'',name:'Overall'},...levels]).map(x=>btn((x.id?'':icon('trophy'))+esc(x.name),`filter='${x.id}';board()`,filter===x.id?'on':'')).join('')}</div>${quizMode&&filter==='live'?roundPicker():''}<div id="list" class="cards"></div></section></main>`
-function show(){query=$('search').value;$('list').innerHTML=rows.filter(x=>(x.code+' '+x.name).toLowerCase().includes(query.toLowerCase())).map(x=>'<div class="player"><div class="bar"><span class="badge">'+esc(x.code)+'</span><strong>'+(x.pending?'—':'#'+x.rank)+'</strong></div><h3>'+esc(x.name)+'</h3><div class="total">'+(x.pending?'Pending':x.total+' <small>pts</small>')+'</div>'+(quizMode?'<div class="parts">'+x.parts.map(p=>'<span>Q'+p.n+' · <b>'+p.points+'</b></span>').join('')+'</div>':'')+(quizMode&&A&&!demo?quizControls(x):'')+'</div>').join('')||(!levels.length&&quizMode?'No quiz levels yet.':'No candidates found.')}
+function show(){query=$('search').value;$('list').innerHTML=rows.filter(x=>(x.code+' '+x.name).toLowerCase().includes(query.toLowerCase())).map(x=>'<div class="player"><div class="bar"><span class="badge">'+esc(x.code)+'</span><strong>'+(x.pending?'—':'#'+x.rank)+'</strong></div><h3>'+esc(x.name)+'</h3><div class="total">'+(x.pending?'Pending':x.total+' <small>pts</small>')+'</div>'+(quizMode&&A&&!demo?quizControls(x):'')+'</div>').join('')||(!levels.length&&quizMode?'No quiz levels yet.':'No candidates found.')}
 $('search').oninput=show;show();icons()}
 function account(i){let x=D.users[i]||{};form(x.id?'Edit profile':'Add profile',(x.id?'':select('Role','role',['Candidate','Judge'],page==='judges'?'Judge':'Candidate'))+(x.role&&x.role!=='Candidate'?'':field('Candidate code (optional)','code',x.code,'text','maxlength=10'))+field('Full name','name',x.name)+field('Username','username',x.username)+field(x.id?'New password (optional)':'Password','password','','password',x.id?'':'required'),'Save',async b=>{await api('user',{...b,id:x.id});await go(({Admin:'admins',Judge:'judges',Candidate:'candidates'})[x.role||b.role])})}
 function editLevel(i){let x=D.levels[i]||{};form('Competition level',field('Level name','name',x.name)+select('Question mode','mode',['MCQ','Images + prompts','Scan & upload'],x.mode)+field('Minutes per attempt (0 for unlimited)','minutes',x.minutes||0,'number','min=0 required')+field('Closing date and time (local time)','endsAt',x.endsAt?new Date(x.endsAt-new Date(x.endsAt).getTimezoneOffset()*60000).toISOString().slice(0,16):'','datetime-local',x.endsAt||!x.id?'required':'')+tick('Open to candidates','open',x.open)+tick('Shuffle questions and options','shuffle',x.shuffle)+tick('Allow leaving without monitoring','allow',x.allow)+'<h3>Assigned judges</h3>'+D.users.filter(y=>y.role==='Judge').map(y=>tick(y.name,'judges',x.judges?.includes(y.id),y.id)).join(''),'Save level',async(b,f)=>{await api('level',{...b,endsAt:b.endsAt?new Date(b.endsAt).getTime():null,level:x.id,judges:f.getAll('judges')});await go('levels')})}
