@@ -31,12 +31,12 @@ root.innerHTML=`<div class="hero">${Array.from({length:32},(_,i)=>`<span class="
 function show(){query=$('search').value;$('list').innerHTML=rows.filter(x=>(x.code+' '+x.name).toLowerCase().includes(query.toLowerCase())).map(x=>'<div class="player"><div class="bar"><span class="badge">'+esc(x.code)+'</span><strong>'+(x.pending?'—':'#'+x.rank)+'</strong></div><h3>'+esc(x.name)+'</h3><div class="total">'+(x.pending?'Pending':x.total+' <small>pts</small>')+'</div>'+(quizMode?'<div class="parts">'+x.parts.map(p=>'<span>Q'+p.n+' · <b>'+p.points+'</b></span>').join('')+'</div>':'')+(quizMode&&A&&!demo?quizControls(x):'')+'</div>').join('')||(!levels.length&&quizMode?'No quiz levels yet.':'No candidates found.')}
 $('search').oninput=show;show();icons()}
 function account(i){let x=D.users[i]||{};form(x.id?'Edit profile':'Add profile',(x.id?'':select('Role','role',['Candidate','Judge'],page==='judges'?'Judge':'Candidate'))+(x.role&&x.role!=='Candidate'?'':field('Candidate code (optional)','code',x.code,'text','maxlength=10'))+field('Full name','name',x.name)+field('Username','username',x.username)+field(x.id?'New password (optional)':'Password','password','','password',x.id?'':'required'),'Save',async b=>{await api('user',{...b,id:x.id});await go(({Admin:'admins',Judge:'judges',Candidate:'candidates'})[x.role||b.role])})}
-function editLevel(i){let x=D.levels[i]||{};form('Competition level',field('Level name','name',x.name)+select('Question mode','mode',['MCQ','Images + prompts','Scan & upload'],x.mode)+field('Minutes per attempt (0 for unlimited)','minutes',x.minutes||0,'number','min=0 required')+tick('Open to candidates','open',x.open)+tick('Shuffle questions and options','shuffle',x.shuffle)+tick('Allow leaving without monitoring','allow',x.allow)+'<h3>Assigned judges</h3>'+D.users.filter(y=>y.role==='Judge').map(y=>tick(y.name,'judges',x.judges?.includes(y.id),y.id)).join(''),'Save level',async(b,f)=>{await api('level',{...b,level:x.id,judges:f.getAll('judges')});await go('levels')})}
+function editLevel(i){let x=D.levels[i]||{};form('Competition level',field('Level name','name',x.name)+select('Question mode','mode',['MCQ','Images + prompts','Scan & upload'],x.mode)+field('Minutes per attempt (0 for unlimited)','minutes',x.minutes||0,'number','min=0 required')+field('Closing date and time (local time)','endsAt',x.endsAt?new Date(x.endsAt-new Date(x.endsAt).getTimezoneOffset()*60000).toISOString().slice(0,16):'','datetime-local',x.endsAt||!x.id?'required':'')+tick('Open to candidates','open',x.open)+tick('Shuffle questions and options','shuffle',x.shuffle)+tick('Allow leaving without monitoring','allow',x.allow)+'<h3>Assigned judges</h3>'+D.users.filter(y=>y.role==='Judge').map(y=>tick(y.name,'judges',x.judges?.includes(y.id),y.id)).join(''),'Save level',async(b,f)=>{await api('level',{...b,endsAt:b.endsAt?new Date(b.endsAt).getTime():null,level:x.id,judges:f.getAll('judges')});await go('levels')})}
 function question(i){let q=D.questions[i]||{};form('Question',`<label>Question<textarea required name="text">${esc(q.text)}</textarea></label>`+(level().mode==='MCQ'?`<label>Choices, one per line<textarea required rows="5" name="choices">${esc(q.options?.join('\n'))}</textarea></label>`+field('Marks for this question','max',q.max??1,'number','required min=0.01 step=0.01')+field('Correct choice number','number',(q.correct||0)+1,'number','required min=1'):field('Maximum images (at least one required)','pairs',q.pairs||3,'number','required min=1 max=10')),'Save question',async b=>{await api('question',{...b,id:q.id,level:L,options:b.choices?.split('\n').filter(Boolean)||[],correct:+b.number-1});await go('level',L)})}
 function dashboard(){
 let l=level(),mine=ranking('').find(x=>x.id===M.id)
 root.innerHTML=`<main class="dash"><section class="welcome"><div class="bar"><div><small>${M.role} dashboard</small><h2>${esc(M.name)}</h2></div>${C?'Rank #'+mine.rank+' · '+mine.total+' pts':(A?btn(icon('trophy')+'Edit quiz scores','openQuiz()')+' ':'')+btn(icon('radio')+'Live activity',"go('monitor')")}</div></section>${page==='level'?btn('← All levels',"go('home')")+'<br><br>':''}
-${page==='monitor'?'<section id="activity"></section>':l?`<section><div class="bar"><h2>${esc(l.name)}</h2>${!A?btn('+ Question','question()'):''}</div>${D.questions.map((q,i)=>q.level===L?`<article class="bar">${esc(q.text)}${btn('Edit','question('+i+')','light')}</article>`:'').join('')}</section><section><h2>Submissions & marks</h2>${D.people.map((x,i)=>{let s=score(x.id,L),e=D.entries.find(y=>y.user===x.id&&y.level===L);if(!A&&!e?.submitted)return '';return `<article class="bar"><div>${esc(x.name)}<br><small>${e?.submitted?date(e.submitted):'Awaiting submission'} · Draft ${s?.points??'—'} · Public ${s?.public??'—'}</small></div><div>${!A&&e?.submitted?btn('Review & mark','review('+i+')','light'):''} ${A&&s&&(s.points!==s.public||JSON.stringify(s.parts)!==JSON.stringify(s.breakdown))?btn('Release','release('+i+')'):''}</div></article>`}).join('')}</section>`:`${page==='levels'?`<section><div class="bar"><h2>Levels</h2>${A?btn('+ Level','editLevel()'):''}</div>${D.levels.map((x,i)=>{if(!C&&!A&&!x.judges)return '';let e=D.entries.find(y=>y.level===x.id),done=e?.submitted||e?.end&&e.end<Date.now();return `<article class="bar"><div>${esc(x.name)} · ${esc(x.mode)}<br><small>${x.open?'Open':'Closed'} · ${x.minutes?x.minutes+' min':'Untimed'} · ${x.allow?'Leaving allowed':'Tab exits tracked'} ${C?' · '+(score(M.id,x.id)?.public??'Unreleased')+' pts · Rank #'+ranking(x.id).find(y=>y.id===M.id).rank:''}</small></div><div>${A?btn('Edit','editLevel('+i+')','light'):''} ${C?done?e.submitted?'Submitted':'Expired':x.open?btn(e?'Resume':'Start','attempt('+i+')'):'':btn('Manage',`go('level','${x.id}')`)}</div></article>`}).join('')||'<p>Levels will appear here.</p>'}</section>`:''}${A&&['admins','judges','candidates'].includes(page)?`<section><div class="bar"><h2>${page==='admins'?'Administrators':page==='judges'?'Judges':'Candidates'}</h2><div class="tools">${btn(icon('download')+'CSV template','template()','light')}${btn(icon('upload')+'Import CSV','bulk()','light')}${btn('+ Profile','account()')}</div></div>${D.users.map((x,i)=>x.role!==({admins:'Admin',judges:'Judge',candidates:'Candidate'})[page]?'':`<article class="bar profile"><span class="avatar">${initials(x.name)}</span><div class="grow"><b>${esc(x.name)}</b><br><small>${x.role} · @${esc(x.username)} ${esc(person(x.id)?.code)}</small></div>${btn('Edit','account('+i+')','light')}</article>`).join('')}</section>`:''}`}</main>`
+${page==='monitor'?'<section id="activity"></section>':l?`<section><div class="bar"><h2>${esc(l.name)}</h2>${!A?btn('+ Question','question()')+(l.mode==='MCQ'?btn('Import MCQs','importMCQs()','light'):''):''}</div>${A?D.questionIds.filter(q=>q.level===L).map((q,i)=>'<article class="bar">Question '+(i+1)+removeButton('question',q.id)+'</article>').join(''):''}${D.questions.map((q,i)=>q.level===L?`<article class="bar">${esc(q.text)}${btn('Edit','question('+i+')','light')}</article>`:'').join('')}</section><section><h2>Submissions & marks</h2>${D.people.map((x,i)=>{let s=score(x.id,L),e=D.entries.find(y=>y.user===x.id&&y.level===L);if(!A&&!e?.submitted)return '';return `<article class="bar"><div>${esc(x.name)}<br><small>${e?.submitted?date(e.submitted):'Awaiting submission'} · Draft ${s?.points??'—'} · Public ${s?.public??'—'}</small></div><div>${A&&e?.late==='requested'?btn('Approve frozen submission',`lateAction('lateApprove','${L}','${x.id}')`):''} ${!A&&e?.submitted?btn('Review & mark','review('+i+')','light'):''} ${A&&s&&(s.points!==s.public||JSON.stringify(s.parts)!==JSON.stringify(s.breakdown))?btn('Release','release('+i+')'):''}</div></article>`}).join('')}</section>`:`${page==='levels'?`<section><div class="bar"><h2>Levels</h2>${A?btn('+ Level','editLevel()'):''}</div>${D.levels.map((x,i)=>{if(!C&&!A&&!x.judges)return '';let e=D.entries.find(y=>y.level===x.id),done=e?.submitted||Date.now()>=Math.min(e?.end||Infinity,x.endsAt||Infinity);return `<article class="bar"><div>${esc(x.name)} · ${esc(x.mode)}<br><small>${x.endsAt?'Ends '+date(x.endsAt)+' · ':''}${x.open?'Open':'Closed'} · ${x.minutes?x.minutes+' min':'Untimed'} · ${x.allow?'Leaving allowed':'Tab exits tracked'} ${C?' · '+(score(M.id,x.id)?.public??'Unreleased')+' pts · Rank #'+ranking(x.id).find(y=>y.id===M.id).rank:''}</small></div><div>${A?btn('Edit','editLevel('+i+')','light')+removeButton('level',x.id):''} ${C?done?e?.submitted?'Submitted':lateControl(x,e):x.open?btn(e?'Resume':'Start','attempt('+i+')'):'':btn('Manage',`go('level','${x.id}')`)}</div></article>`}).join('')||'<p>Levels will appear here.</p>'}</section>`:''}${A&&['admins','judges','candidates'].includes(page)?`<section><div class="bar"><h2>${page==='admins'?'Administrators':page==='judges'?'Judges':'Candidates'}</h2><div class="tools">${btn(icon('download')+'CSV template','template()','light')}${btn(icon('upload')+'Import CSV','bulk()','light')}${btn('+ Profile','account()')}</div></div>${D.users.map((x,i)=>x.role!==({admins:'Admin',judges:'Judge',candidates:'Candidate'})[page]?'':`<article class="bar profile"><span class="avatar">${initials(x.name)}</span><div class="grow"><b>${esc(x.name)}</b><br><small>${x.role} · @${esc(x.username)} ${esc(person(x.id)?.code)}</small></div>${btn('Edit','account('+i+')','light')}${x.role==='Admin'?'':removeButton('profile',x.id)}</article>`).join('')}</section>`:''}`}</main>`
 const dash=root.querySelector('.dash')
 const sections=[['home','Overview'],['levels','Levels'],...(A?[['judges','Judges'],['candidates','Candidates'],['admins','Administrators']]:[]),...(!C?[['monitor','Live activity']]:[])]
 const navigation=document.createElement('aside')
@@ -55,12 +55,57 @@ return '<article>Q'+(i+1)+' · '+esc(q.text)+'<p>Answer · '+esc(e.answers?.[q.i
 form(esc(x.name),'<p>Submitted '+date(e.submitted)+'</p>'+(e.qs||[]).map(q=>{let a=e.answers?.[q.id];return '<article>'+esc(q.text)+(Array.isArray(a)?a.map(y=>`<p>${esc(y.prompt)}</p><img src="${/^data:image\/(jpeg|png|webp);base64,/.test(y.image)?esc(y.image):''}">`).join(''):'<p>'+esc(a)+'</p>')+'</article>'}).join('')+field('Draft points','points',score(x.id,L)?.points??e.auto??0,'number','required min=0 step=any'),'Save draft',async b=>{await api('mark',{...data,...b});await go('level',L)})}
 
 async function attempt(i){
-let l=D.levels[i],r=await api('start',{level:l.id});page='attempt';L=l.id
+let l=D.levels[i]
+const capture=!l.allow && l.mode==='MCQ' && navigator.mediaDevices?.getDisplayMedia
+  ? navigator.mediaDevices.getDisplayMedia({video:true,audio:false}).catch(()=>null):null
+let r
+try{r=await api('start',{level:l.id})}catch(error){capture?.then(s=>s?.getTracks().forEach(t=>t.stop()));throw error}page='attempt';L=l.id
 let end=r.remaining?Date.now()+r.remaining:null
 root.innerHTML=`<main><section><div class="bar"><h2>${esc(l.name)}</h2><b id="clock"></b></div>${l.allow?'Leaving allowed.':"Tab exits are tracked. "+(l.mode==='MCQ'?btn('Share screen with admin','share()','light'):'')+' <span id="sharing"></span>'}<form id="quiz">${r.qs.map((q,j)=>`<article><p>${j+1}. ${esc(q.text)}</p>${l.mode==='MCQ'?q.options.map(o=>`<label class="choice"><input type="radio" name="${q.id}" value="${esc(o)}"> ${esc(o)}</label>`).join(''):Array.from({length:q.pairs},(_,k)=>`<label>Image ${k+1}<input type=file accept="image/*" ${l.mode==='Scan & upload'?'capture="environment"':''} name="${q.id+k}"></label>`+(l.mode==='Images + prompts'?field('Prompt '+(k+1),q.id+k+'p','','text',''):'')).join('')}</article>`).join('')}<br><button>${l.mode==='MCQ'?'Submit answers':'Preview submission'}</button></form></section></main>`
-let sent=false
-async function send(){if(sent)return;sent=true;try{let f=new FormData($('quiz')),answers={}
-for(let q of r.qs){if(l.mode==='MCQ')answers[q.id]=f.get(q.id);else{answers[q.id]=[];for(let k=0;k<q.pairs;k++){let file=f.get(q.id+k);if(!file.size)continue;if(l.mode==='Images + prompts'&&!f.get(q.id+k+'p').trim())throw Error('Add the prompt for image '+(k+1));let img=await createImageBitmap(file);answers[q.id].push({image:snapshot(img,1600),prompt:f.get(q.id+k+'p')});img.close()}if(!answers[q.id].length)throw Error('Upload at least one image for each question')}}
+const quiz=$('quiz'),status=document.createElement('small')
+quiz.prepend(status)
+if(capture)capture.then(async s=>{
+  if(!s)return
+  if(page!=='attempt'||L!==l.id){s.getTracks().forEach(t=>t.stop());return}
+  stop();stream=s;video.srcObject=s;await video.play()
+  $('sharing').textContent='Sharing';s.getVideoTracks()[0].onended=()=>{stop();if($('sharing'))$('sharing').textContent='Stopped'}
+})
+const draft=r.draft||{},bindings=new Map()
+let queue=Promise.resolve(),sent=false,failed=false
+for(const q of r.qs){
+  if(l.mode==='MCQ'){
+    for(const input of quiz.querySelectorAll('input[type=radio]'))if(input.name===q.id){
+      input.checked=draft[q.id]===input.value;bindings.set(input,{question:q.id})
+    }
+  }else for(let k=0;k<q.pairs;k++){
+    const file=quiz.elements.namedItem(q.id+k),prompt=quiz.elements.namedItem(q.id+k+'p'),saved=draft[q.id]?.[k]
+    bindings.set(file,{question:q.id,slot:k,field:'image'})
+    if(saved?.image){let img=new Image();img.src=saved.image;img.width=100;file.after(img)}
+    if(prompt){prompt.value=saved?.prompt||'';bindings.set(prompt,{question:q.id,slot:k,field:'prompt'})}
+  }
+}
+quiz.addEventListener('input',event=>{
+  const input=event.target,meta=bindings.get(input)
+  if(!meta)return
+  const raw=input.type==='file'?input.files[0]:input.value
+  if(raw==null)return
+  status.textContent='Saving…'
+  queue=queue.then(async()=>{
+    let value=raw
+    if(meta.field==='image'){const img=await createImageBitmap(raw);value=snapshot(img,1200);img.close()}
+    await api('draft',{level:l.id,...meta,value})
+    if(!meta.field)draft[meta.question]=value
+    else{const slots=draft[meta.question]??=[];const item=slots[meta.slot]??={};item[meta.field]=value}
+    status.textContent='Saved'
+  }).catch(error=>{failed=true;status.textContent='Save failed: '+error.message})
+})
+async function send(){if(sent)return;sent=true;try{await queue
+if(failed){failed=false;throw Error('A change could not be saved. Re-select that answer before submitting.')}
+const answers=structuredClone(draft)
+if(l.mode!=='MCQ')for(const q of r.qs){
+ answers[q.id]=(answers[q.id]||[]).filter(x=>x?.image)
+ if(!answers[q.id].length||answers[q.id].some(x=>l.mode==='Images + prompts'&&!x.prompt?.trim()))throw Error('Complete each question before importing.')
+}
 if(l.mode!=='MCQ'){
   sent=false
   const preview=r.qs.map(q=>'<article><h3>'+esc(q.text)+'</h3>'+answers[q.id].map(item=>'<figure><img alt="Selected answer photo" src="'+item.image+'"><figcaption>'+esc(item.prompt)+'</figcaption></figure>').join('')+'</article>').join('')
@@ -73,7 +118,7 @@ if(l.mode!=='MCQ'){
 }
 await api('submit',{level:L,answers});await go('levels')}catch(err){sent=false;throw err}}
 $('quiz').onsubmit=e=>{e.preventDefault();send()}
-if(end)timer=setInterval(()=>{let s=Math.ceil((end-Date.now())/1000);$('clock').textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0');if(l.mode==='MCQ'&&end-Date.now()<1800&&!sent){clearInterval(timer);send()}},200)
+if(end)timer=setInterval(()=>{let s=Math.ceil((end-Date.now())/1000);$('clock').textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0');if(s<=0){clearInterval(timer);for(const el of quiz.elements)el.disabled=true;if(modal.open)modal.close();go('levels')}},200)
 beat()}
 function snapshot(img,w){let c=document.createElement('canvas');c.width=Math.min(w,img.videoWidth||img.width);c.height=c.width*(img.videoHeight||img.height)/(img.videoWidth||img.width);c.getContext('2d').drawImage(img,0,0,c.width,c.height);return c.toDataURL('image/jpeg',.8)}
 let video=document.createElement('video')
@@ -137,7 +182,7 @@ async function openQuiz(){
 function quizControls(x){
  const i=D.people.findIndex(y=>y.id===x.id)
  if(filter!=='live')return ''
- return '<div class="tools" style="margin-top:10px">'+[-10,-7,-5,-2,-1,1,2,5,7,10].map(n=>btn((n>0?'+':'')+n,'changeQuiz('+i+','+n+')','light')).join('')+btn('Edit','editQuiz('+i+')')+'</div>'
+ return '<div class="score-steps">'+[1,2,5,7,10].map(n=>btn('−'+n,'changeQuiz('+i+',-'+n+')','subtract')+btn('+'+n,'changeQuiz('+i+','+n+')','add')).join('')+btn('Edit score','editQuiz('+i+')','edit-score')+'</div>'
 }
 async function changeQuiz(i,delta,points){
  const user=D.people[i].id,previous=D.liveQuiz?.[user]??null
@@ -164,4 +209,26 @@ function chooseCandidates(){
     await api('quizCandidates',{ids:fields.getAll('ids')})
     await go('board')
   })
+}
+
+function removeButton(kind,id){
+ return btn('Delete',`removeItem('${kind}','${id}')`,'danger')
+}
+async function removeItem(kind,id){
+ if(!confirm('Delete this '+kind+' permanently? Any associated attempts and scores will also be removed.'))return
+ await api('remove',{kind,id});await go(page,L)
+}
+function lateControl(level,entry){
+ if(!entry)return 'Closed'
+ if(entry.late==='requested')return 'Awaiting approval'
+ const approved=entry.late==='approved'
+ return btn(approved?'Submit saved answers':'Request late submission',`lateAction('${approved?'submit':'lateRequest'}','${level.id}')`,'light')
+}
+async function lateAction(action,level,user){
+ await api(action,{level,user});await go(page,L)
+}
+function importMCQs(){
+ form('Import multiple-choice questions','<a href="/mcq-template.csv" download>Download CSV template</a><p>Use two to four choices. Enter the correct choice number (1–4) and marks for each question.</p><label>Question file<input required type="file" name="file" accept=".csv,text/csv"></label>','Import questions',async (_,fields)=>{
+ await api('importQuestions',{level:L,csv:await fields.get('file').text()});await go('level',L)
+ })
 }
