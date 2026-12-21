@@ -12,6 +12,19 @@ actions.innerHTML=M?btn(page==='board'?'Dashboard':'Scoreboard',page==='board'?"
 if(!M||p==='board'){page='board';board()}else dashboard();icons()}
 const initials=n=>esc(n.split(/\s+/).slice(0,2).map(x=>x[0]).join('').toUpperCase())
 function ranking(l){let arr=D.people.map(x=>({...x,total:D.scores.filter(s=>s.user===x.id&&(l?l===s.level:D.levels.some(y=>y.id===s.level&&y.mode!=='MCQ'))&&s.public!=null).reduce((a,s)=>a+s.public,0)})).sort((a,b)=>b.total-a.total);return arr.map(x=>({...x,rank:arr.findIndex(y=>y.total===x.total)+1}))}
+let quizRoundId=''
+function currentRound(){return (D.quizRounds||[]).find(r=>r.id===quizRoundId)}
+function roundPoints(){return currentRound()?.points||D.liveQuiz||{}}
+function roundPicker(){
+ const options=[{id:'',name:'Round 1'},...(D.quizRounds||[])]
+ return '<div class="tools"><label>Quiz round <select onchange="quizRoundId=this.value;board()">'+options.map(r=>'<option value="'+esc(r.id)+'" '+(r.id===quizRoundId?'selected':'')+'>'+esc(r.name)+'</option>').join('')+'</select></label>'+(A?btn('+ Add round','addQuizRound()','light'):'')+'</div>'
+}
+function addQuizRound(){
+ form('Add quiz round',field('Round name','name','Round '+((D.quizRounds||[]).length+2),'text','required maxlength=80'),'Create round',async b=>{
+   quizRoundId=await api('createRound',{name:b.name})
+   await go('board')
+ })
+}
 function board(){
 let quizMode=location.hash==='#quiz',demo=!D.people.length,levels=demo?[1,2,3].map(id=>({id:String(id),name:'Level '+id})):D.levels
 if(quizMode){levels=[{id:'live',name:'Live quiz'},...levels.filter(x=>demo||x.mode==='MCQ')];if(!levels.some(x=>x.id===filter))filter='live'}
@@ -21,13 +34,13 @@ if(demo&&filter&&filter!=='live')rows=rows.map((x,i)=>({...x,name:rows[(i+ +filt
 if(quizMode&&!levels.length)rows=D.people.map(x=>({...x,total:0}))
 rows.forEach((x,i)=>{x.code??=String.fromCharCode(65+i);if(quizMode){let s=score(x.id,filter);x.parts=demo?[1,2,3].map(n=>({n,points:Math.floor(x.total/3)+(n===1?x.total%3:0)})):s?.breakdown||[];x.pending=!demo&&s?.public==null}})
 if(quizMode&&!demo){
- if(filter==='live')for(let x of rows){x.total=D.liveQuiz?.[x.id]??0;x.pending=false}
+ if(filter==='live')for(let x of rows){x.total=roundPoints()[x.id]??0;x.pending=false}
  rows.sort((a,b)=>Number(a.pending)-Number(b.pending)||b.total-a.total)
  rows.forEach(x=>x.rank=rows.findIndex(y=>y.total===x.total)+1)
 }
-if(quizMode){rows=rows.filter(x=>D.quizCandidates.includes(x.id));rows.forEach(x=>x.rank=rows.findIndex(y=>y.total===x.total&&y.pending===x.pending)+1)}
+if(quizMode){rows=rows.filter(x=>((filter==='live'&&currentRound()?.candidates)||D.quizCandidates).includes(x.id));rows.forEach(x=>x.rank=rows.findIndex(y=>y.total===x.total&&y.pending===x.pending)+1)}
 let podium=rows.filter(x=>!x.pending).length>=3&&(demo||rows[0].total>0)?`<div class="pod">${[2,1,3].map(i=>{let x=rows[i-1];return `<div class="place p${i}"><div class="face">${i===1?icon('crown'):''}${quizMode?esc(x.code):initials(x.name)}</div>${quizMode?'Code '+esc(x.code):esc(x.name)}<small><b>${x.total}</b> pts</small><div class="step">${x.rank}</div></div>`}).join('')}</div>`:'<div style="height:100px"></div>'
-root.innerHTML=`<div class="hero">${Array.from({length:32},(_,i)=>`<span class="spark" style="left:${i%2?76+i*7%23:i*7%23}%;top:${8+i*37%76}%;color:${['#ffda64','#ff78aa','#9dafff'][i%3]};transform:rotate(${i*47}deg);font-size:${14+i%5*4}px">${i%4?'╸':'✦'}</span>`).join('')}<span class="tag"><em>★</em> &nbsp; Mr. Talent · Season 3 &nbsp; <em>★</em></span><h1>${quizMode?'Quiz':'Live'} <em>Scoreboard</em></h1><div class='switch'><a href='#overall' class='${quizMode?'':'active'}'>Overall</a><a href='#quiz' class='${quizMode?'active':''}'>Quiz scores</a></div>${podium}</div><main class="board"><section><div class="bar"><h2>${icon('list-ordered')}Rankings &nbsp;<small class="green">● ${demo?'Sample data':'Live'}</small></h2><input id="search" type="search" placeholder="Search name or code…" value="${esc(query)}"></div>${quizMode&&A?btn('Choose quiz candidates','chooseCandidates()','light'):''}<div class="tabs">${(quizMode?levels:[{id:'',name:'Overall'},...levels]).map(x=>btn((x.id?'':icon('trophy'))+esc(x.name),`filter='${x.id}';board()`,filter===x.id?'on':'')).join('')}</div><div id="list" class="cards"></div></section></main>`
+root.innerHTML=`<div class="hero">${Array.from({length:32},(_,i)=>`<span class="spark" style="left:${i%2?76+i*7%23:i*7%23}%;top:${8+i*37%76}%;color:${['#ffda64','#ff78aa','#9dafff'][i%3]};transform:rotate(${i*47}deg);font-size:${14+i%5*4}px">${i%4?'╸':'✦'}</span>`).join('')}<span class="tag"><em>★</em> &nbsp; Mr. Talent · Season 3 &nbsp; <em>★</em></span><h1>${quizMode?'Quiz':'Live'} <em>Scoreboard</em></h1><div class='switch'><a href='#overall' class='${quizMode?'':'active'}'>Overall</a><a href='#quiz' class='${quizMode?'active':''}'>Quiz scores</a></div>${podium}</div><main class="board"><section><div class="bar"><h2>${icon('list-ordered')}Rankings &nbsp;<small class="green">● ${demo?'Sample data':'Live'}</small></h2><input id="search" type="search" placeholder="Search name or code…" value="${esc(query)}"></div>${quizMode&&A?btn('Choose quiz candidates','chooseCandidates()','light'):''}<div class="tabs">${(quizMode?levels:[{id:'',name:'Overall'},...levels]).map(x=>btn((x.id?'':icon('trophy'))+esc(x.name),`filter='${x.id}';board()`,filter===x.id?'on':'')).join('')}</div>${quizMode&&filter==='live'?roundPicker():''}<div id="list" class="cards"></div></section></main>`
 function show(){query=$('search').value;$('list').innerHTML=rows.filter(x=>(x.code+' '+x.name).toLowerCase().includes(query.toLowerCase())).map(x=>'<div class="player"><div class="bar"><span class="badge">'+esc(x.code)+'</span><strong>'+(x.pending?'—':'#'+x.rank)+'</strong></div><h3>'+esc(x.name)+'</h3><div class="total">'+(x.pending?'Pending':x.total+' <small>pts</small>')+'</div>'+(quizMode?'<div class="parts">'+x.parts.map(p=>'<span>Q'+p.n+' · <b>'+p.points+'</b></span>').join('')+'</div>':'')+(quizMode&&A&&!demo?quizControls(x):'')+'</div>').join('')||(!levels.length&&quizMode?'No quiz levels yet.':'No candidates found.')}
 $('search').oninput=show;show();icons()}
 function account(i){let x=D.users[i]||{};form(x.id?'Edit profile':'Add profile',(x.id?'':select('Role','role',['Candidate','Judge'],page==='judges'?'Judge':'Candidate'))+(x.role&&x.role!=='Candidate'?'':field('Candidate code (optional)','code',x.code,'text','maxlength=10'))+field('Full name','name',x.name)+field('Username','username',x.username)+field(x.id?'New password (optional)':'Password','password','','password',x.id?'':'required'),'Save',async b=>{await api('user',{...b,id:x.id});await go(({Admin:'admins',Judge:'judges',Candidate:'candidates'})[x.role||b.role])})}
@@ -202,16 +215,17 @@ function quizControls(x){
  return '<div class="score-steps">'+[1,2,5,7,10].map(n=>btn('−'+n,'changeQuiz('+i+',-'+n+')','subtract')+btn('+'+n,'changeQuiz('+i+','+n+')','add')).join('')+btn('Edit score','editQuiz('+i+')','edit-score')+'</div>'
 }
 async function changeQuiz(i,delta,points){
- const user=D.people[i].id,previous=D.liveQuiz?.[user]??null
+ const user=D.people[i].id,previous=roundPoints()[user]??null
  try{
- const value=await api('liveQuiz',{user,previous,points:points??((previous??0)+delta)})
- if(page==='board'){D.liveQuiz??={};D.liveQuiz[user]=value;board()}
+ const round=quizRoundId
+ const value=await api('liveQuiz',{round,user,previous,points:points??((previous??0)+delta)})
+ if(page==='board'&&quizRoundId===round){roundPoints()[user]=value;board()}
  }catch(err){await go('board');throw err}
 }
 async function editQuiz(i){
  const x=D.people[i],title=esc(x.code+' · '+x.name)
  const note='<p>Changes appear immediately on this quiz board only.</p>'
- if(filter==='live')return form(title,note+field('Quiz points','points',D.liveQuiz?.[x.id]??0,'number','step=0.01 required'),'Update live score',b=>changeQuiz(i,0,+b.points))
+ if(filter==='live')return form(title,note+field('Quiz points','points',roundPoints()[x.id]??0,'number','step=0.01 required'),'Update live score',b=>changeQuiz(i,0,+b.points))
  const level=filter,user=x.id,e=await api('review',{level,user})
  const qs=e.qs||D.questions.filter(q=>q.level===level)
  if(!qs.length)return alert('Add quiz questions in Manage first.')
@@ -222,8 +236,9 @@ async function editQuiz(i){
 }
 
 function chooseCandidates(){
-  form('Quiz board candidates',D.people.map(p=>tick(p.name,'ids',D.quizCandidates.includes(p.id),p.id)).join(''),'Save selection',async (_,fields)=>{
-    await api('quizCandidates',{ids:fields.getAll('ids')})
+  const round=filter==='live'?currentRound():null
+  form(round?esc(round.name)+' candidates':'Quiz board candidates',D.people.map(p=>tick(p.name,'ids',(round?.candidates||D.quizCandidates).includes(p.id),p.id)).join(''),'Save selection',async (_,fields)=>{
+    await api('quizCandidates',{round:round?.id,ids:fields.getAll('ids')})
     await go('board')
   })
 }
