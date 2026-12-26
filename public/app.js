@@ -7,7 +7,11 @@ const field=(label,name,value='',type='text',attrs='required')=>`<label>${label}
 function login(){form('Log in',field('Username','username')+field('Password','password','','password'),'Log in',async b=>{await api('login',b);await go('home')})}
 function stop(){stream?.getTracks().forEach(t=>t.stop());stream=null;screenData=null}
 async function logout(){stop();await api('logout');location.reload()}
-async function go(p,l=''){clearInterval(timer);stop();page=p;L=l;D=await api('state');M=D.me;A=M?.role==='Admin';C=M?.role==='Candidate'
+async function go(p,l=''){clearInterval(timer);stop();page=p;L=l;D=await api('state');M=D.me;
+document.title=D.branding.title+' · '+D.branding.season
+document.querySelector('nav img').src=D.branding.logo
+document.querySelector('footer').textContent=D.branding.footer
+A=M?.role==='Admin';C=M?.role==='Candidate'
 actions.innerHTML=M?btn(page==='board'?'Dashboard':'Scoreboard',page==='board'?"go('home')":"go('board')",'plain')+btn('Log out','logout()'):btn(icon('log-in')+'Log in','login()')
 if(!M||p==='board'){page='board';board()}else dashboard();icons()}
 const initials=n=>esc(n.split(/\s+/).slice(0,2).map(x=>x[0]).join('').toUpperCase())
@@ -48,7 +52,7 @@ if(demo&&filter&&filter!=='live')rows=rows.map((x,i)=>({...x,name:rows[(i+ +filt
 if(quizMode)rows=quizRanking(filter==='quiz-total')
 rows.forEach((x,i)=>{x.code??=String.fromCharCode(65+i)})
 let podium=rows.filter(x=>!x.pending).length>=3&&(demo||rows[0].total>0)?`<div class="pod">${[2,1,3].map(i=>{let x=rows[i-1];return `<div class="place p${i}"><div class="face">${i===1?icon('crown'):''}${quizMode?esc(x.code):initials(x.name)}</div>${quizMode?'Code '+esc(x.code):esc(x.name)}<small><b>${x.total}</b> pts</small><div class="step">${x.rank}</div></div>`}).join('')}</div>`:'<div style="height:100px"></div>'
-root.innerHTML=`<div class="hero">${Array.from({length:32},(_,i)=>`<span class="spark" style="left:${i%2?76+i*7%23:i*7%23}%;top:${8+i*37%76}%;color:${['#ffda64','#ff78aa','#9dafff'][i%3]};transform:rotate(${i*47}deg);font-size:${14+i%5*4}px">${i%4?'╸':'✦'}</span>`).join('')}<span class="tag"><em>★</em> &nbsp; Mr. Talent · Season 3 &nbsp; <em>★</em></span><h1>${quizMode?'Quiz':'Live'} <em>Scoreboard</em></h1><div class='switch'><a href='#overall' class='${quizMode?'':'active'}'>Overall</a><a href='#quiz' class='${quizMode?'active':''}'>Quiz scores</a></div>${podium}</div><main class="board"><section><div class="bar"><h2>${icon('list-ordered')}Rankings &nbsp;<small class="green">● ${demo?'Sample data':'Live'}</small></h2><div class="tools">${!quizMode?btn(icon('play')+'Watch scoreboard','watchScores()'):''}${A&&(!quizMode||filter==='quiz-total')?btn('Select finalists','selectFinalists()','light'):''}<input id="search" type="search" placeholder="Search name or code…" value="${esc(query)}"></div>${quizMode&&A?btn('Choose quiz candidates','chooseCandidates()','light'):''}<div class="tabs">${(quizMode?levels:[{id:'',name:'Overall'},...levels]).map(x=>btn((x.id?'':icon('trophy'))+esc(x.name),`filter='${x.id}';board()`,filter===x.id?'on':'')).join('')}</div>${quizMode&&filter==='live'?roundPicker():''}<div id="list" class="cards"></div></section></main>`
+root.innerHTML=`<div class="hero">${Array.from({length:32},(_,i)=>`<span class="spark" style="left:${i%2?76+i*7%23:i*7%23}%;top:${8+i*37%76}%;color:${['#ffda64','#ff78aa','#9dafff'][i%3]};transform:rotate(${i*47}deg);font-size:${14+i%5*4}px">${i%4?'╸':'✦'}</span>`).join('')}<span class="tag"><em>★</em> &nbsp; ${esc(D.branding.title)} · ${esc(D.branding.season)} &nbsp; <em>★</em></span><h1>${quizMode?'Quiz':'Live'} <em>Scoreboard</em></h1><div class='switch'><a href='#overall' class='${quizMode?'':'active'}'>Overall</a><a href='#quiz' class='${quizMode?'active':''}'>Quiz scores</a></div>${podium}</div><main class="board"><section><div class="bar"><h2>${icon('list-ordered')}Rankings &nbsp;<small class="green">● ${demo?'Sample data':'Live'}</small></h2><div class="tools">${!quizMode?btn(icon('play')+'Watch scoreboard','watchScores()'):''}${A&&(!quizMode||filter==='quiz-total')?btn('Select finalists','selectFinalists()','light'):''}<input id="search" type="search" placeholder="Search name or code…" value="${esc(query)}"></div>${A?btn('Edit branding','editBranding()','light'):''}${quizMode&&A?btn('Choose quiz candidates','chooseCandidates()','light'):''}<div class="tabs">${(quizMode?levels:[{id:'',name:'Overall'},...levels]).map(x=>btn((x.id?'':icon('trophy'))+esc(x.name),`filter='${x.id}';board()`,filter===x.id?'on':'')).join('')}</div>${quizMode&&filter==='live'?roundPicker():''}<div id="list" class="cards"></div></section></main>`
 function show(){query=$('search').value;$('list').innerHTML=rows.filter(x=>(x.code+' '+x.name).toLowerCase().includes(query.toLowerCase())).map(x=>'<div class="player"><div class="bar"><span class="badge">'+esc(x.code)+'</span><strong>'+(x.pending?'—':'#'+x.rank)+'</strong></div><h3>'+esc(x.name)+'</h3><div class="total">'+(x.pending?'Pending':x.total+' <small>pts</small>')+'</div>'+(quizMode&&A&&!demo?quizControls(x):'')+'</div>').join('')||(!levels.length&&quizMode?'No quiz levels yet.':'No candidates found.')}
 $('search').oninput=show;show();icons()}
 function account(i){let x=D.users[i]||{};form(x.id?'Edit profile':'Add profile',(x.id?'':select('Role','role',['Candidate','Judge'],page==='judges'?'Judge':'Candidate'))+(x.role&&x.role!=='Candidate'?'':field('Candidate code (optional)','code',x.code,'text','maxlength=10'))+field('Full name','name',x.name)+field('Username','username',x.username)+field(x.id?'New password (optional)':'Password','password','','password',x.id?'':'required'),'Save',async b=>{await api('user',{...b,id:x.id});await go(({Admin:'admins',Judge:'judges',Candidate:'candidates'})[x.role||b.role])})}
@@ -271,4 +275,28 @@ function importMCQs(){
  form('Import multiple-choice questions','<a href="/mcq-template.csv" download>Download CSV template</a><p>Use two to four choices. Enter the correct choice number (1–4) and marks for each question.</p><label>Question file<input required type="file" name="file" accept=".csv,text/csv"></label>','Import questions',async (_,fields)=>{
  await api('importQuestions',{level:L,csv:await fields.get('file').text()});await go('level',L)
  })
+}
+
+function editBranding(){
+ const branding=D.branding
+ form('Edit website branding',
+   field('Website name','title',branding.title)+field('Season','season',branding.season)+
+   field('Footer text','footer',branding.footer)+
+   '<label>Logo image<input name="logo" type="file" accept="image/png,image/jpeg,image/webp"></label>'+
+   '<img class="brand-preview" src="'+esc(branding.logo)+'" alt="Current logo">',
+   'Save branding',async (values,fields)=>{
+     const file=fields.get('logo')
+     let logo=''
+     if(file?.size){
+       if(file.size>2000000)throw Error('Choose an image under 2 MB.')
+       logo=await new Promise((resolve,reject)=>{
+         const reader=new FileReader()
+         reader.onload=()=>resolve(reader.result)
+         reader.onerror=reject
+         reader.readAsDataURL(file)
+       })
+     }
+     await api('branding',{title:values.title,season:values.season,footer:values.footer,logo})
+     await go('board')
+   })
 }
